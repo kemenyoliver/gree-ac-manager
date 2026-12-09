@@ -14,6 +14,19 @@ It can talk to the units in two ways:
 
 The user interface is available in **English and Hungarian**.
 
+<p align="center">
+  <img src="docs/screenshots/overview-desktop-dark.png" alt="Overview on desktop, dark mode" width="820">
+</p>
+<p align="center">
+  <img src="docs/screenshots/overview-phone-light.png" alt="Overview on a phone, light mode" width="260">
+  &nbsp;
+  <img src="docs/screenshots/schedule-phone-dark.png" alt="Heating schedule on a phone, dark mode" width="260">
+</p>
+<p align="center">
+  <img src="docs/screenshots/statistics-desktop-light.png" alt="Statistics: daily consumption and meter calibration" width="820">
+</p>
+<p align="center"><sub>Overview (desktop, dark) · Overview and schedule (phone) · Statistics (desktop, light)</sub></p>
+
 ## Features
 
 - All the main functions: power, mode, temperature, fan, turbo / quiet / sleep, health, light, X-fan, 8 °C

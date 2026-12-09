@@ -10,6 +10,19 @@ gépek) vezérlésére, naplózására és a fogyasztás becslésére. Két mód
 - **`cloud`** – a Gree+ felhőn át (nem hivatalos protokoll, a [greeclimate-davo22](https://github.com/davo22/greeclimate)
   könyvtárral). Bárhol futhat (pl. VPS-en), csak internet kell.
 
+<p align="center">
+  <img src="docs/screenshots/overview-desktop-dark.png" alt="Áttekintés asztali gépen, sötét mód" width="820">
+</p>
+<p align="center">
+  <img src="docs/screenshots/overview-phone-light.png" alt="Áttekintés telefonon, világos mód" width="260">
+  &nbsp;
+  <img src="docs/screenshots/schedule-phone-dark.png" alt="Fűtési menetrend telefonon, sötét mód" width="260">
+</p>
+<p align="center">
+  <img src="docs/screenshots/statistics-desktop-light.png" alt="Statisztika: napi fogyasztás és villanyóra-kalibrálás" width="820">
+</p>
+<p align="center"><sub>Áttekintés (asztali, sötét) · Áttekintés és menetrend (telefon) · Statisztika (asztali, világos) – a képeken angol felület látszik, de magyarul is elérhető</sub></p>
+
 ## Funkciók
 
 - Minden fő funkció: be/ki, üzemmód, hőfok, ventilátor, turbo/csendes/alvás, health, fény, X-fan, 8 °C-os
