@@ -216,7 +216,8 @@ async def api_config():
     """A frontendnek: helyiségek sorrendben, megjelenítendő névvel; pénznem; háttér."""
     return {"devices": [{"id": k, "name": v["name"]} for k, v in C.DEVICES.items()],
             "currency": C.CURRENCY, "price_per_kwh": C.PRICE_FT_PER_KWH, "backend": C.BACKEND,
-            "home": C.HOME_NAME or home_name(), "language": C.LANG_SETTING}
+            "home": C.HOME_NAME or home_name(), "language": C.LANG_SETTING,
+            "has_location": C.HAS_LOCATION}
 
 
 @app.post("/api/rooms/{room}/set")
@@ -278,6 +279,8 @@ async def api_daily(days: int = 30):
 
 @app.get("/api/forecast")
 async def api_forecast():
+    if not C.HAS_LOCATION:
+        raise HTTPException(503, T("nincs megadva hely (settings.json \"location\")", "no location set (settings.json \"location\")"))
     try:
         f = await cached("forecast", 1800, _forecast_raw)
     except Exception as e:  # noqa: BLE001

@@ -59,7 +59,7 @@ Másold a `settings.example.json`-t `settings.json` néven, és töltsd ki:
 | `backend` | `local` vagy `cloud` (a `.env` `GREE_BACKEND` változója felülírja) |
 | `cloud_region` | a Gree+ fiók régiója / országa (pl. `Europe`, `Hungary`) |
 | `broadcast` | a helyi hálózat broadcast címe (helyi módban az IP-váltás utáni újrakereséshez) |
-| `location` | szélesség / hosszúság az időjáráshoz (Open-Meteo) |
+| `location` | **kötelező:** az otthonod szélessége / hosszúsága az időjáráshoz (Open-Meteo), pl. `{"lat": 47.5, "lon": 19.04}`. Nincs alapértelmezett érték; nélküle nincs időjárás és fűtési fogyasztásbecslés. |
 | `timezone` | a menetrend és a napi összesítők időzónája |
 | `price_per_kwh`, `currency` | áramár a költségbecsléshez |
 | `home_name` | a fejlécben megjelenő név (üresen: felhős módban a Gree+ „home” neve) |

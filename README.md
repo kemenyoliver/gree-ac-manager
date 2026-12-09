@@ -65,7 +65,7 @@ Copy `settings.example.json` to `settings.json` and fill it in:
 | `backend` | `local` or `cloud` (overridden by `GREE_BACKEND` in `.env`) |
 | `cloud_region` | region / country of the Gree+ account (e.g. `Europe`, `Hungary`) |
 | `broadcast` | broadcast address of the local network (used in local mode to find a unit again after an IP change) |
-| `location` | latitude / longitude for the weather (Open-Meteo) |
+| `location` | **required:** latitude / longitude of your home for the weather (Open-Meteo), e.g. `{"lat": 47.5, "lon": 19.04}`. There is no default; without it there is no weather data and no heating energy estimate. |
 | `timezone` | time zone of the schedule and the daily totals |
 | `price_per_kwh`, `currency` | electricity price for the cost estimate |
 | `home_name` | name shown in the header (empty: in cloud mode the Gree+ "home" name) |

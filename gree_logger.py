@@ -493,6 +493,12 @@ class Collector:
         self.last_poll_utc: datetime | None = None
 
     async def update_weather(self) -> None:
+        if not C.HAS_LOCATION:
+            if not getattr(self, "_warned_loc", False):
+                self._warned_loc = True
+                log.warning(C.tr("nincs megadva hely (settings.json \"location\") – nincs időjárás és fűtési fogyasztásbecslés",
+                                 "no location set (settings.json \"location\") – no weather and no heating energy estimate"))
+            return
         try:
             rows = await asyncio.to_thread(fetch_weather_sync)
             self.db.executemany("INSERT OR REPLACE INTO weather VALUES (?,?,?,?,?,?)", rows)

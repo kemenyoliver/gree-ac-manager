@@ -2,7 +2,7 @@
   "language": "auto",
   "home_name": "",
   "timezone": "Europe/Budapest",
-  "location": {"lat": 47.50, "lon": 19.04},
+  "location": {"lat": null, "lon": null},
   "backend": "local",
   "cloud_region": "Europe",
   "broadcast": "192.168.1.255",

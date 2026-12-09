@@ -1131,6 +1131,7 @@ function renderLangSwitch() {
     ROOM_LABEL = Object.fromEntries(cfg.devices.map((d) => [d.id, d.name]));
     CURRENCY = cfg.currency || "Ft";
   } else toast(T("Nincs kapcsolat a szerverrel", "No connection to the server"));
+  if (cfg && !cfg.has_location) toast(T("Nincs megadva hely a settings.json-ban (location) – nincs időjárás és fogyasztásbecslés", "No location in settings.json (location) – no weather and no energy estimate"));
   if (!ROOMS.length) $("#rooms").innerHTML = `<article class="card muted">${T("Nincs beállított klíma – töltsd ki a <b>settings.json</b> fájlt (lásd README).", "No ACs configured – fill in <b>settings.json</b> (see the README).")}</article>`;
   $("#presence").addEventListener("click", onPresenceClick);
   model = await api("/api/model").catch(() => null);

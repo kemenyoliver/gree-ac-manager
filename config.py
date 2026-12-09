@@ -117,8 +117,23 @@ DB_PATH = Path(os.environ.get("GREE_DB", BASE / "data" / "gree.sqlite"))  # tesz
 LOG_DIR = BASE / "logs"
 REPORT_DIR = BASE / "reports"
 
-_loc = SETTINGS.get("location") or {}
-LAT, LON = float(_loc.get("lat", 47.50)), float(_loc.get("lon", 19.04))
+
+
+def _location() -> tuple[float | None, float | None]:
+    """settings.json "location": {"lat": .., "lon": ..} – kötelező az időjáráshoz, nincs alapértelmezés.
+    Hiányában az időjárás (és így a fűtési fogyasztásbecslés) ki van kapcsolva."""
+    loc = SETTINGS.get("location") or {}
+    try:
+        lat, lon = float(loc["lat"]), float(loc["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise SystemExit(f"settings.json: invalid location {loc!r}")
+    return lat, lon
+
+
+LAT, LON = _location()
+HAS_LOCATION = LAT is not None
 HOME_NAME = (SETTINGS.get("home_name") or "").strip() or None
 
 # helyiség-azonosító -> eszköz (MAC alapján azonosítunk, az IP csak kiindulópont a helyi módhoz)
