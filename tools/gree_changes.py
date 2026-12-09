@@ -1,6 +1,7 @@
-"""Állapotváltozások listázása a naplóból (pl. app-időzítő teszthez).
+"""List state changes from the log (e.g. to test an app timer).
+Állapotváltozások listázása a naplóból (pl. app-időzítő teszthez).
 
-    .venv\\Scripts\\python.exe tools/gree_changes.py            # utolsó 6 óra
+    .venv\\Scripts\\python.exe tools/gree_changes.py            # last 6 hours / utolsó 6 óra
     .venv\\Scripts\\python.exe tools/gree_changes.py --hours 24
 """
 

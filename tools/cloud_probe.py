@@ -1,9 +1,10 @@
-"""Gree+ felhő próba – CSAK OLVASÁS (belépés, eszközlista, státusz-lekérdezés; parancs NINCS).
+"""Gree+ cloud probe – READ ONLY (login, device list, status query; NO commands).
+Gree+ felhő próba – CSAK OLVASÁS (belépés, eszközlista, státusz-lekérdezés; parancs NINCS).
 
-Előfeltétel:
+Prerequisite / Előfeltétel:
     .venv\\Scripts\\python.exe -m pip install aiohttp aiomqtt
-    .venv\\Scripts\\python.exe -m pip install --no-deps greeclimate-davo22   (nem hivatalos, GPL-3.0)
-Belépési adatok a .env fájlból (a scriptben nem tárolódnak, a kimenetbe nem íródnak ki):
+    .venv\\Scripts\\python.exe -m pip install --no-deps greeclimate-davo22   (unofficial, GPL-3.0)
+Credentials come from .env (they are not stored in the script and never printed):
     GREE_USER=...        GREE_PASS=...        GREE_REGION=Europe
 
     .venv\\Scripts\\python.exe tools/cloud_probe.py
@@ -48,13 +49,13 @@ def region_server(value: str) -> str:
         return v
     if v.lower() in EU_COUNTRIES:
         return "Europe"
-    raise SystemExit(f"Ismeretlen régió: {v!r}. Lehetséges: {SERVERS}")
+    raise SystemExit(C.tr("Ismeretlen régió", "Unknown region") + f": {v!r}. " + C.tr("Lehetséges", "Possible") + f": {SERVERS}")
 
 
 async def main() -> int:
     env = load_env()
     if not env.get("GREE_USER") or not env.get("GREE_PASS"):
-        print("Hiányzik a GREE_USER / GREE_PASS (.env).")
+        print(C.tr("Hiányzik a GREE_USER / GREE_PASS (.env).", "GREE_USER / GREE_PASS missing (.env)."))
         return 2
     C.quiet_cloud_logs()
     from greeclimate_davo22.cloud_device import CloudDevice
@@ -65,14 +66,14 @@ async def main() -> int:
     disc = CloudDiscovery(username=env["GREE_USER"], password=env["GREE_PASS"], server=region_server(env.get("GREE_REGION", "Europe")))
     try:
         await disc.authenticate()
-        print("Belépés: OK")
+        print(C.tr("Belépés: OK", "Login: OK"))
         infos = await disc.scan()
-        print(f"Felhőben látható eszközök: {len(infos)}")
+        print(C.tr("Felhőben látható eszközök", "Devices visible in the cloud") + f": {len(infos)}")
         ours = {v["mac"]: room for room, v in C.DEVICES.items()}
         gateway = GreeCloudGateway(disc.api)   # régi (3.2 alatti) modulok TLS-átjárója
         for info in infos:
             room = ours.get(info.mac.replace(":", "").lower(), "?")
-            print(f"- {room:8s} mac={info.mac} név={info.name!r} ver={info.version} mid={info.mid} online={info.online}")
+            print(f"- {room:8s} mac={info.mac} name={info.name!r} ver={info.version} mid={info.mid} online={info.online}")
             if room == "?" or not info.online:
                 continue
             dev = CloudDevice(
@@ -82,14 +83,14 @@ async def main() -> int:
             )
             try:
                 await dev.bind()   # MQTT-feliratkozás + első "status"; ha nincs válasz, a másik útvonalat próbálja
-                transport = "MQTT" if dev.uses_mqtt else "régi TLS-átjáró"
+                transport = "MQTT" if dev.uses_mqtt else C.tr("régi TLS-átjáró", "legacy TLS gateway")
                 st = await dev.request_status(COLS, timeout=20)   # "status" – nem vezérlés
-                print(f"    útvonal: {transport}")
-                print(f"    státusz: {json.dumps(st, ensure_ascii=False)}")
+                print("    " + C.tr("útvonal", "route") + f": {transport}")
+                print("    " + C.tr("státusz", "status") + f": {json.dumps(st, ensure_ascii=False)}")
                 missing = [c for c in COLS if c not in st]
-                print(f"    nem jött: {missing}")
+                print("    " + C.tr("nem jött", "not returned") + f": {missing}")
             except Exception as e:  # noqa: BLE001
-                print(f"    útvonal: {'MQTT' if dev.uses_mqtt else 'régi TLS-átjáró'}; lekérdezési hiba: {e!r}")
+                print("    " + C.tr("útvonal", "route") + f": {'MQTT' if dev.uses_mqtt else C.tr('régi TLS-átjáró', 'legacy TLS gateway')}; " + C.tr("lekérdezési hiba", "query error") + f": {e!r}")
             finally:
                 await dev.close()
     finally:

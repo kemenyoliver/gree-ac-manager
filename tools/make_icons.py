@@ -1,8 +1,9 @@
-"""App-ikonok és favicon generálása (termosztát-tárcsa motívum, a webapp tárcsájához illeszkedve).
+"""Generate the app icons and favicon (thermostat dial motif). Requires Pillow.
+App-ikonok és favicon generálása (termosztát-tárcsa motívum, a webapp tárcsájához illeszkedve).
 
     .venv\\Scripts\\python.exe tools/make_icons.py
 
-Kimenet (web/icons/ és web/): icon-192.png, icon-512.png, icon-512-maskable.png, apple-touch-icon.png,
+Output / Kimenet (web/icons/, web/): icon-192.png, icon-512.png, icon-512-maskable.png, apple-touch-icon.png,
 favicon-32.png, favicon.svg
 """
 
@@ -136,7 +137,7 @@ def main() -> None:
     render(180, rounded=False, inset=0.29).convert("RGB").save(OUT / "apple-touch-icon.png")  # iOS maga kerekít
     render(32, rounded=True, inset=0.31).save(OUT / "favicon-32.png")
     (BASE / "web" / "favicon.svg").write_text(svg(), encoding="utf-8")
-    print("ikonok kész:", ", ".join(p.name for p in sorted(OUT.glob("*.png"))), "+ favicon.svg")
+    print("icons done / ikonok kész:", ", ".join(p.name for p in sorted(OUT.glob("*.png"))), "+ favicon.svg")
 
 
 if __name__ == "__main__":

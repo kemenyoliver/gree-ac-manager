@@ -94,18 +94,19 @@ class CommandError(ValueError):
 def normalize_command(props: dict) -> dict:
     """Validálás + a protokoll szükséges kiegészítései."""
     if C.READONLY:
-        raise CommandError("csak olvasó mód (GREE_READONLY=1) – a vezérlés le van tiltva")
+        raise CommandError(C.tr("csak olvasó mód (GREE_READONLY=1) – a vezérlés le van tiltva",
+                                "read-only mode (GREE_READONLY=1) – control is disabled"))
     out = {}
     for k, v in props.items():
         if k not in ALLOWED:
-            raise CommandError(f"nem engedélyezett mező: {k}")
+            raise CommandError(C.tr("nem engedélyezett mező", "field not allowed") + f": {k}")
         if isinstance(v, bool):
             v = int(v)
         if not isinstance(v, int) or v not in ALLOWED[k]:
-            raise CommandError(f"érvénytelen érték: {k}={v!r}")
+            raise CommandError(C.tr("érvénytelen érték", "invalid value") + f": {k}={v!r}")
         out[k] = v
     if not out:
-        raise CommandError("üres parancs")
+        raise CommandError(C.tr("üres parancs", "empty command"))
     if "SetTem" in out:  # hőfok csak Celsiusban, egész fokban
         out.setdefault("TemUn", 0)
         out.setdefault("TemRec", 0)
@@ -135,7 +136,7 @@ def open_db() -> sqlite3.Connection:
     for col, typ in MIGRATIONS.items():
         if col not in have:
             db.execute(f"ALTER TABLE readings ADD COLUMN {col} {typ}")
-            log.info("adatbázis: új oszlop readings.%s", col)
+            log.info(C.tr("adatbázis: új oszlop readings.%s", "database: new column readings.%s"), col)
     # a korábbi sorokban a Defrost csak a raw_json-ban volt
     db.execute("""UPDATE readings SET defrost = json_extract(raw_json, '$.Defrost')
                   WHERE defrost IS NULL AND raw_json LIKE '%"Defrost"%'""")
@@ -182,7 +183,7 @@ class Room:
             (self.name, self.mac, self.ip, self.hid, self.cipher, iso(utcnow())),
         )
         db.commit()
-        log.info("%s: kapcsolódva %s (%s, %s)", self.name, self.ip, self.cipher, self.hid)
+        log.info(C.tr("%s: kapcsolódva %s (%s, %s)", "%s: connected %s (%s, %s)"), self.name, self.ip, self.cipher, self.hid)
 
     @staticmethod
     def _drain(q: asyncio.Queue) -> None:
@@ -201,7 +202,7 @@ class Room:
             return data
         except Exception as e:  # noqa: BLE001
             self.fails += 1
-            log.warning("%s: olvasási hiba (%d. egymás után): %r", self.name, self.fails, e)
+            log.warning(C.tr("%s: olvasási hiba (%d. egymás után): %r", "%s: read error (%d in a row): %r"), self.name, self.fails, e)
             self.drop()
             if self.fails % 5 == 0:
                 await self._rediscover()
@@ -229,7 +230,7 @@ class Room:
                 ok, detail = True, json.dumps(res, separators=(",", ":"))
             except Exception as e:  # noqa: BLE001
                 detail = repr(e)
-                log.warning("%s: parancs hiba %s: %r", self.name, props, e)
+                log.warning(C.tr("%s: parancs hiba %s: %r", "%s: command error %s: %r"), self.name, props, e)
                 self.drop()
             finally:
                 if self.dev is not None:
@@ -239,11 +240,11 @@ class Room:
                     (iso(utcnow()), self.name, source, json.dumps(props), int(ok), detail),
                 )
                 db.commit()
-            log.info("%s: parancs %s -> %s", self.name, props, "OK" if ok else "HIBA")
+            log.info(C.tr("%s: parancs %s -> %s", "%s: command %s -> %s"), self.name, props, "OK" if ok else "FAIL")
             await asyncio.sleep(0.4)
             state = await self._read_locked(db)  # friss állapot vissza
         if not ok:
-            raise RuntimeError(f"a klíma nem nyugtázta a parancsot ({detail})")
+            raise RuntimeError(C.tr("a klíma nem nyugtázta a parancsot", "the AC did not acknowledge the command") + f" ({detail})")
         return state or {}
 
     async def _rediscover(self) -> None:
@@ -255,7 +256,7 @@ class Room:
             disc.close()
         for inf in infos:
             if inf.mac.replace(":", "").lower() == self.mac and inf.ip != self.ip:
-                log.warning("%s: új IP %s -> %s", self.name, self.ip, inf.ip)
+                log.warning(C.tr("%s: új IP %s -> %s", "%s: new IP %s -> %s"), self.name, self.ip, inf.ip)
                 self.ip = inf.ip
 
 
@@ -269,7 +270,7 @@ def save_home_name(name: str) -> None:
     try:
         HOME_FILE.write_text(json.dumps({"name": name}, ensure_ascii=False), encoding="utf-8")
     except OSError as e:
-        log.warning("home.json írása: %s", e)
+        log.warning(C.tr("home.json írása: %s", "writing home.json: %s"), e)
 
 
 def home_name() -> str | None:
@@ -299,17 +300,17 @@ class CloudSession:
 
         env = C.ENV
         if not env.get("GREE_USER") or not env.get("GREE_PASS"):
-            raise RuntimeError("hiányzik a GREE_USER / GREE_PASS a .env-ből")
+            raise RuntimeError(C.tr("hiányzik a GREE_USER / GREE_PASS a .env-ből", "GREE_USER / GREE_PASS missing from .env"))
         self.disc = CloudDiscovery(username=env["GREE_USER"], password=env["GREE_PASS"], server=C.cloud_region())
         await self.disc.authenticate()
         infos = await self.disc.scan()
         self.infos = {i.mac.replace(":", "").lower(): i for i in infos}
         self.gateway = GreeCloudGateway(self.disc.api)
-        log.info("felhő: belépve, %d eszköz", len(self.infos))
+        log.info(C.tr("felhő: belépve, %d eszköz", "cloud: logged in, %d devices"), len(self.infos))
         try:
             await self._fetch_home_name()
         except Exception as e:  # nem kritikus
-            log.warning("felhő: a home nevét nem sikerült lekérni: %s", e)
+            log.warning(C.tr("felhő: a home nevét nem sikerült lekérni: %s", "cloud: could not fetch the home name: %s"), e)
 
     async def _fetch_home_name(self) -> None:
         """A Gree+ appban megadott 'home' neve (amelyikben a klímáink vannak) -> data/home.json."""
@@ -326,7 +327,7 @@ class CloudSession:
             name = homes[0].name
         if name:
             save_home_name(name)
-            log.info("felhő: home = %s", name)
+            log.info(C.tr("felhő: home = %s", "cloud: home = %s"), name)
 
     async def device(self, mac: str):
         from greeclimate_davo22.cloud_device import CloudDevice
@@ -339,7 +340,7 @@ class CloudSession:
                 return self.devices[mac]
             info = self.infos.get(mac)
             if info is None:
-                raise RuntimeError(f"{mac}: nincs a felhőfiók eszközei között")
+                raise RuntimeError(f"{mac}: " + C.tr("nincs a felhőfiók eszközei között", "not among the cloud account's devices"))
             dev = CloudDevice(
                 self.disc.mqtt_client,
                 CloudDI(ip="cloud", port=0, mac=info.mac, name=info.name, model=info.model, version=info.version),
@@ -363,7 +364,7 @@ class CloudSession:
                 except Exception:  # noqa: BLE001
                     pass
             self.disc = self.gateway = None
-            log.info("felhő: munkamenet lezárva, következő kérésnél újra belép")
+            log.info(C.tr("felhő: munkamenet lezárva, következő kérésnél újra belép", "cloud: session closed, will log in again on the next request"))
 
 
 class CloudRoom(Room):
@@ -372,7 +373,7 @@ class CloudRoom(Room):
     def __init__(self, name: str, ip: str, mac: str, session: CloudSession):
         super().__init__(name, ip, mac)
         self.session = session
-        self.ip = "felhő"
+        self.ip = "cloud"   # a webapp fordítja
 
     def drop(self) -> None:  # a felhő-munkamenet közös, itt nincs mit lezárni
         pass
@@ -380,7 +381,7 @@ class CloudRoom(Room):
     async def _dev(self, db: sqlite3.Connection):
         dev = await self.session.device(self.mac)
         if self.cipher is None:
-            self.cipher = "felhő (" + ("MQTT" if dev.uses_mqtt else "TLS-átjáró") + ")"
+            self.cipher = "cloud (" + ("MQTT" if dev.uses_mqtt else "TLS gateway") + ")"
             db.execute("INSERT OR REPLACE INTO device_info VALUES (?,?,?,?,?,?)",
                        (self.name, self.mac, self.ip, dev.hid, self.cipher, iso(utcnow())))
             db.commit()
@@ -392,14 +393,14 @@ class CloudRoom(Room):
             cols = C.STATUS_COLS + ([] if self.hid else ["hid"])
             data = await dev.request_status(cols, timeout=20)  # "status", nem vezérlés
             if not data:
-                raise RuntimeError("üres válasz")
+                raise RuntimeError(C.tr("üres válasz", "empty response"))
             self.hid = data.pop("hid", None) or self.hid
             self.fails = 0
             self.last, self.last_ok_utc = data, utcnow()
             return data
         except Exception as e:  # noqa: BLE001
             self.fails += 1
-            log.warning("%s (felhő): olvasási hiba (%d.): %r", self.name, self.fails, e)
+            log.warning(C.tr("%s (felhő): olvasási hiba (%d.): %r", "%s (cloud): read error (%d): %r"), self.name, self.fails, e)
             if self.fails % 3 == 0:
                 await self.session.reset()
             return None
@@ -412,22 +413,22 @@ class CloudRoom(Room):
                 dev = await self._dev(db)
                 reply = await dev.send_command(list(props), list(props.values()), strict_ack=True)
                 if not reply or reply.get("r", 200) != 200:
-                    raise RuntimeError(f"nincs/hibás nyugta: {reply}")
+                    raise RuntimeError(C.tr("nincs/hibás nyugta", "missing/invalid acknowledgement") + f": {reply}")
                 ok, detail = True, json.dumps(reply, separators=(",", ":"))
             except Exception as e:  # noqa: BLE001
                 detail = repr(e)
-                log.warning("%s (felhő): parancs hiba %s: %r", self.name, props, e)
+                log.warning(C.tr("%s (felhő): parancs hiba %s: %r", "%s (cloud): command error %s: %r"), self.name, props, e)
             finally:
                 db.execute(
                     "INSERT INTO events (ts_utc, room, source, props_json, ok, detail) VALUES (?,?,?,?,?,?)",
                     (iso(utcnow()), self.name, source + ":felhő", json.dumps(props), int(ok), detail),
                 )
                 db.commit()
-            log.info("%s (felhő): parancs %s -> %s", self.name, props, "OK" if ok else "HIBA")
+            log.info(C.tr("%s (felhő): parancs %s -> %s", "%s (cloud): command %s -> %s"), self.name, props, "OK" if ok else "FAIL")
             await asyncio.sleep(1.0)
             state = await self._read_locked(db)
         if not ok:
-            raise RuntimeError(f"a klíma nem nyugtázta a parancsot ({detail})")
+            raise RuntimeError(C.tr("a klíma nem nyugtázta a parancsot", "the AC did not acknowledge the command") + f" ({detail})")
         return state or {}
 
 
@@ -487,7 +488,7 @@ class Collector:
         else:
             self.cloud = None
             self.rooms = {n: Room(n, v["ip"], v["mac"]) for n, v in C.DEVICES.items()}
-        log.info("háttér: %s", self.backend)
+        log.info(C.tr("háttér: %s", "backend: %s"), self.backend)
         self._last_weather = 0.0
         self.last_poll_utc: datetime | None = None
 
@@ -496,9 +497,9 @@ class Collector:
             rows = await asyncio.to_thread(fetch_weather_sync)
             self.db.executemany("INSERT OR REPLACE INTO weather VALUES (?,?,?,?,?,?)", rows)
             self.db.commit()
-            log.info("időjárás: %d sor frissítve (utolsó %s: %s °C)", len(rows), rows[-1][0], rows[-1][1])
+            log.info(C.tr("időjárás: %d sor frissítve (utolsó %s: %s °C)", "weather: %d rows updated (last %s: %s °C)"), len(rows), rows[-1][0], rows[-1][1])
         except Exception as e:  # noqa: BLE001
-            log.warning("Open-Meteo hiba: %r", e)
+            log.warning(C.tr("Open-Meteo hiba: %r", "Open-Meteo error: %r"), e)
 
     async def poll_once(self) -> None:
         loop = asyncio.get_running_loop()
@@ -516,7 +517,7 @@ class Collector:
             try:
                 await self.poll_once()
             except Exception:  # noqa: BLE001
-                log.exception("poll hiba")
+                log.exception(C.tr("poll hiba", "poll error"))
             now = utcnow()  # a következő POLL_SECONDS-os határig alszunk (pl. :00 és :30)
             secs = now.second + now.microsecond / 1e6
             await asyncio.sleep(max(1.0, C.POLL_SECONDS - (secs % C.POLL_SECONDS)))

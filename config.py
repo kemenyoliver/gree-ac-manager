@@ -1,5 +1,6 @@
-"""Közös beállítások."""
+"""Közös beállítások. / Shared settings."""
 
+import contextvars
 import json
 import os
 import re
@@ -19,10 +20,31 @@ def _load_settings() -> dict:
     try:
         return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
     except ValueError as e:
-        raise SystemExit(f"hibás {SETTINGS_PATH.name}: {e}")
+        raise SystemExit(f"invalid {SETTINGS_PATH.name}: {e}")
 
 
 SETTINGS = _load_settings()
+
+# ---- nyelv / language ---------------------------------------------------------------
+# settings.json "language": "hu" | "en" | "auto" (auto: a webapp a böngésző nyelvét követi; a szerver
+# naplói és a parancssori eszközök ilyenkor angolul írnak). GREE_LANG környezeti változó felülírja.
+LANG_SETTING = (os.environ.get("GREE_LANG") or SETTINGS.get("language") or "auto").strip().lower()
+LANG = LANG_SETTING if LANG_SETTING in ("hu", "en") else "en"
+_req_lang: contextvars.ContextVar[str | None] = contextvars.ContextVar("lang", default=None)
+
+
+def set_request_lang(v: str | None) -> None:
+    """A webapp kérésének nyelve (X-Lang fejléc) – az API szövegei (hibaüzenetek stb.) ezt követik."""
+    _req_lang.set(v if v in ("hu", "en") else None)
+
+
+def lang() -> str:
+    return _req_lang.get() or LANG
+
+
+def tr(hu: str, en: str) -> str:
+    """Kétnyelvű szöveg: a kérés (vagy a szerver) nyelve szerint."""
+    return hu if lang() == "hu" else en
 
 # A menetrend és a napi összesítők a beállított időzóna szerint számolnak,
 # függetlenül a futtató gép (pl. UTC-s VPS) időzónájától.
@@ -105,7 +127,7 @@ DEVICES: dict[str, dict] = {}
 for _d in SETTINGS.get("devices") or []:
     _id = str(_d.get("id", "")).strip().lower()
     if not _ID_RE.match(_id):
-        raise SystemExit(f"settings.json: érvénytelen eszköz-azonosító {_id!r} (kisbetű, szám, _ vagy -)")
+        raise SystemExit(f"settings.json: invalid device id {_id!r} (use lowercase letters, digits, _ or -)")
     DEVICES[_id] = {
         "name": str(_d.get("name") or _id),
         "mac": str(_d.get("mac", "")).replace(":", "").replace("-", "").lower(),

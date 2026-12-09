@@ -90,11 +90,11 @@ def intervals(db: sqlite3.Connection) -> list[dict]:
         usable = cov >= MIN_COVERAGE and minutes >= MIN_HOURS * 60 and d_e >= 0 and model_kwh is not None
         why = None
         if d_e < 0:
-            why = "csökkenő óraállás"
+            why = C.tr("csökkenő óraállás", "decreasing reading")
         elif minutes < MIN_HOURS * 60:
-            why = f"rövidebb {MIN_HOURS} óránál"
+            why = C.tr(f"rövidebb {MIN_HOURS} óránál", f"shorter than {MIN_HOURS} hours")
         elif cov < MIN_COVERAGE:
-            why = f"kevés naplózott adat ({cov:.0%})"
+            why = C.tr("kevés naplózott adat", "too little logged data") + f" ({cov:.0%})"
         out.append({
             "from_id": a["id"], "to_id": b["id"], "from": a["ts_utc"] + "Z", "to": b["ts_utc"] + "Z",
             "days": round(minutes / 1440, 3), "measured_kwh": round(d_e, 2),
@@ -132,15 +132,18 @@ def fit(ivs: list[dict], base_fixed: float | None) -> dict:
     res: dict = {"n": len(use), "base_kwh_day": None, "scale": None, "r2": None, "ok": False, "msg": ""}
     if base_fixed is not None:
         if not use:
-            res["msg"] = "Legalább 2 leolvasás kell (min. 6 óra különbséggel), naplózott adatokkal."
+            res["msg"] = C.tr("Legalább 2 leolvasás kell (min. 6 óra különbséggel), naplózott adatokkal.",
+                              "At least 2 readings are needed (at least 6 hours apart), with logged data.")
             return res
         num = sum(i["measured_kwh"] - base_fixed * i["days"] for i in use)
         den = sum(i["model_kwh"] for i in use)
         s, b = (num / den if den > 0 else None), base_fixed
     else:
         if len(use) < 3:
-            res["msg"] = (f"Az alapfogyasztás becsléséhez legalább 3 időszak (4 leolvasás) kell – most {len(use)} van. "
-                          "Ha megadod a klímák nélküli átlagos napi fogyasztást, már 1 időszak is elég.")
+            res["msg"] = C.tr(f"Az alapfogyasztás becsléséhez legalább 3 időszak (4 leolvasás) kell – most {len(use)} van. "
+                              "Ha megadod a klímák nélküli átlagos napi fogyasztást, már 1 időszak is elég.",
+                              f"Estimating the base consumption needs at least 3 periods (4 readings) – there are {len(use)} now. "
+                              "If you enter the average daily consumption without the ACs, 1 period is enough.")
             return res
         # legkisebb négyzetek: ΔE = B*t + s*M  (2 ismeretlen, normálegyenletek)
         stt = sum(i["days"] ** 2 for i in use); smm = sum(i["model_kwh"] ** 2 for i in use)
@@ -148,7 +151,8 @@ def fit(ivs: list[dict], base_fixed: float | None) -> dict:
         set_ = sum(i["days"] * i["measured_kwh"] for i in use); sem = sum(i["model_kwh"] * i["measured_kwh"] for i in use)
         det = stt * smm - stm ** 2
         if abs(det) < 1e-9:
-            res["msg"] = "Az időszakok túl hasonlók (azonos időjárás/hossz) – kell egy hidegebb vagy enyhébb nap is."
+            res["msg"] = C.tr("Az időszakok túl hasonlók (azonos időjárás/hossz) – kell egy hidegebb vagy enyhébb nap is.",
+                              "The periods are too similar (same weather/length) – a colder or milder day is needed too.")
             return res
         b = (set_ * smm - sem * stm) / det
         s = (stt * sem - stm * set_) / det
@@ -156,7 +160,7 @@ def fit(ivs: list[dict], base_fixed: float | None) -> dict:
             b = 0.0
             s = sem / smm if smm > 0 else None
     if s is None:
-        res["msg"] = "A modell nulla fogyasztást becsült ezekre az időszakokra."
+        res["msg"] = C.tr("A modell nulla fogyasztást becsült ezekre az időszakokra.", "The model estimated zero consumption for these periods.")
         return res
     pred = [b * i["days"] + s * i["model_kwh"] for i in use]
     meas = [i["measured_kwh"] for i in use]
@@ -167,9 +171,12 @@ def fit(ivs: list[dict], base_fixed: float | None) -> dict:
                r2=round(1 - ss_res / ss_tot, 3) if ss_tot > 0 and len(use) >= 3 else None,
                rmse_kwh=round(math.sqrt(ss_res / len(use)), 2))
     if not S_RANGE[0] <= s <= S_RANGE[1]:
-        res["msg"] = (f"A szorzó ({s:.2f}) gyanúsan messze van 1-től – ellenőrizd a leolvasásokat "
-                      "és az alapfogyasztást, mielőtt alkalmazod.")
+        res["msg"] = C.tr(f"A szorzó ({s:.2f}) gyanúsan messze van 1-től – ellenőrizd a leolvasásokat "
+                          "és az alapfogyasztást, mielőtt alkalmazod.",
+                          f"The factor ({s:.2f}) is suspiciously far from 1 – check the readings "
+                          "and the base consumption before applying it.")
     else:
         res["ok"] = True
-        res["msg"] = "Alkalmazható." if len(use) >= 3 else "Alkalmazható, de 3+ időszakkal megbízhatóbb."
+        res["msg"] = (C.tr("Alkalmazható.", "Can be applied.") if len(use) >= 3
+                  else C.tr("Alkalmazható, de 3+ időszakkal megbízhatóbb.", "Can be applied, but 3+ periods are more reliable."))
     return res

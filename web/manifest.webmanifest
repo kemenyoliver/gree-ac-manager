@@ -1,7 +1,7 @@
 {
   "name": "AC Control",
   "short_name": "AC Control",
-  "description": "Gree klímák vezérlése, naplózása és fogyasztásbecslés",
+  "description": "Control, log and estimate the energy use of Gree ACs · Gree klímák vezérlése és naplózása",
   "lang": "hu",
   "start_url": "/",
   "scope": "/",

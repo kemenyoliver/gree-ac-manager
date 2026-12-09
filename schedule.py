@@ -57,6 +57,19 @@ def hu_holidays(y: int) -> dict[date, str]:
     }
 
 
+_HOLIDAY_EN = {
+    "Újév": "New Year's Day", "Nemzeti ünnep": "National Day", "Nagypéntek": "Good Friday",
+    "Húsvéthétfő": "Easter Monday", "A munka ünnepe": "Labour Day", "Pünkösdhétfő": "Whit Monday",
+    "Államalapítás": "State Foundation Day", "Mindenszentek": "All Saints' Day", "Szenteste": "Christmas Eve",
+    "Karácsony": "Christmas",
+}
+
+
+def holiday_name(name: str | None) -> str | None:
+    """A (magyar) ünnepnap neve a kérés nyelvén."""
+    return name if name is None else C.tr(name, _HOLIDAY_EN.get(name, name))
+
+
 # ---------------------------------------------------------------- tárolás
 
 def _validate(cfg: dict) -> dict:
@@ -69,11 +82,11 @@ def _validate(cfg: dict) -> dict:
     }
     for k, v in (cfg.get("common") or {}).items():
         if k not in COMMON_ALLOWED or not isinstance(v, int) or v not in COMMON_ALLOWED[k]:
-            raise ValueError(f"érvénytelen közös beállítás: {k}={v!r}")
+            raise ValueError(C.tr("érvénytelen közös beállítás", "invalid common setting") + f": {k}={v!r}")
         out["common"][k] = v
     for room, days in (cfg.get("rooms") or {}).items():
         if room not in C.DEVICES:
-            raise ValueError(f"ismeretlen helyiség: {room}")
+            raise ValueError(C.tr("ismeretlen helyiség", "unknown room") + f": {room}")
         out["rooms"][room] = {}
         for kind in ("workday", "weekend"):
             rows = []
@@ -81,13 +94,13 @@ def _validate(cfg: dict) -> dict:
                 t, temp = row[0], row[1]
                 hh, mm = (int(x) for x in str(t).split(":"))
                 if not (0 <= hh < 24 and 0 <= mm < 60):
-                    raise ValueError(f"érvénytelen időpont: {t}")
+                    raise ValueError(C.tr("érvénytelen időpont", "invalid time") + f": {t}")
                 if not isinstance(temp, int) or not 16 <= temp <= 30:
-                    raise ValueError(f"érvénytelen hőfok: {temp}")
+                    raise ValueError(C.tr("érvénytelen hőfok", "invalid temperature") + f": {temp}")
                 rows.append([f"{hh:02d}:{mm:02d}", temp])
             rows.sort()
             if len({r[0] for r in rows}) != len(rows):
-                raise ValueError(f"{room}/{kind}: ismétlődő időpont")
+                raise ValueError(f"{room}/{kind}: " + C.tr("ismétlődő időpont", "duplicate time"))
             out["rooms"][room][kind] = rows
     return out
 

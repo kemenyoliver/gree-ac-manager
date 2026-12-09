@@ -1,7 +1,7 @@
 // Service worker: az app héját cache-eli (gyors indulás, telepíthetőség),
 // az /api/ hívások mindig hálózatról mennek (élő állapot, vezérlés).
-const CACHE = "klimak-v32";
-const SHELL = ["/", "/style.css?v=32", "/app.js?v=32", "/manifest.webmanifest", "/favicon.svg?v=2", "/icons/favicon-32.png?v=2", "/icons/icon-192.png?v=2", "/icons/apple-touch-icon.png?v=2"];
+const CACHE = "klimak-v33";
+const SHELL = ["/", "/style.css?v=33", "/app.js?v=33", "/manifest.webmanifest", "/favicon.svg?v=2", "/icons/favicon-32.png?v=2", "/icons/icon-192.png?v=2", "/icons/apple-touch-icon.png?v=2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -1,11 +1,12 @@
-"""Gree klímák felderítése a settings.json kitöltéséhez – CSAK OLVASÁS, vezérlő parancsot nem küld.
+"""Discover Gree ACs to fill in settings.json – READ ONLY, never sends a control command.
+Gree klímák felderítése a settings.json kitöltéséhez – CSAK OLVASÁS, vezérlő parancsot nem küld.
 
-    .venv\\Scripts\\python.exe tools/discover.py --local                  # UDP broadcast a helyi hálózaton
+    .venv\\Scripts\\python.exe tools/discover.py --local                  # UDP broadcast on the LAN
     .venv\\Scripts\\python.exe tools/discover.py --local --bcast 192.168.1.255
-    .venv\\Scripts\\python.exe tools/discover.py --cloud                  # Gree+ fiók (GREE_USER / GREE_PASS a .env-ben)
+    .venv\\Scripts\\python.exe tools/discover.py --cloud                  # Gree+ account (GREE_USER / GREE_PASS in .env)
 
-A kimenet végén egy bemásolható "devices" lista van; az "id"-t és a "ua_w_per_k"-t érdemes átírni
-(ua_w_per_k ≈ alapterület m² × belmagasság m × 1,6).
+The output ends with a "devices" list to paste; adjust "id" and "ua_w_per_k"
+(ua_w_per_k ≈ floor area m² × ceiling height m × 1.6).
 """
 
 from __future__ import annotations
@@ -47,12 +48,12 @@ async def scan_local(bcast: str, wait: float) -> list[dict]:
 async def scan_cloud() -> list[dict]:
     env = C.ENV
     if not env.get("GREE_USER") or not env.get("GREE_PASS"):
-        raise SystemExit("Hiányzik a GREE_USER / GREE_PASS a .env-ből.")
+        raise SystemExit(C.tr("Hiányzik a GREE_USER / GREE_PASS a .env-ből.", "GREE_USER / GREE_PASS missing from .env."))
     C.quiet_cloud_logs()
     try:
         from greeclimate_davo22.cloud_discovery import CloudDiscovery
     except ImportError:
-        raise SystemExit("A felhős módhoz kell: python -m pip install --no-deps greeclimate-davo22==2.7.6")
+        raise SystemExit(C.tr("A felhős módhoz kell", "Cloud mode needs") + ": python -m pip install --no-deps greeclimate-davo22==2.7.6")
     disc = CloudDiscovery(username=env["GREE_USER"], password=env["GREE_PASS"], server=C.cloud_region())
     try:
         await disc.authenticate()
@@ -70,17 +71,18 @@ async def scan_cloud() -> list[dict]:
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--local", action="store_true", help="UDP broadcast a helyi hálózaton")
-    g.add_argument("--cloud", action="store_true", help="a Gree+ fiók eszközlistája")
-    ap.add_argument("--bcast", default=C.BROADCAST, help=f"broadcast cím (alap: {C.BROADCAST})")
-    ap.add_argument("--wait", type=float, default=5.0, help="várakozás másodpercben (helyi mód)")
+    g.add_argument("--local", action="store_true", help=C.tr("UDP broadcast a helyi hálózaton", "UDP broadcast on the local network"))
+    g.add_argument("--cloud", action="store_true", help=C.tr("a Gree+ fiók eszközlistája", "device list of the Gree+ account"))
+    ap.add_argument("--bcast", default=C.BROADCAST, help=C.tr("broadcast cím", "broadcast address") + f" ({C.tr('alap', 'default')}: {C.BROADCAST})")
+    ap.add_argument("--wait", type=float, default=5.0, help=C.tr("várakozás másodpercben (helyi mód)", "wait time in seconds (local mode)"))
     a = ap.parse_args()
 
     found = await (scan_cloud() if a.cloud else scan_local(a.bcast, a.wait))
     if not found:
-        print("Nem találtam klímát." + ("" if a.cloud else " Próbáld a hálózatod broadcast címével: --bcast 192.168.x.255"))
+        print(C.tr("Nem találtam klímát.", "No AC found.") + ("" if a.cloud else C.tr(" Próbáld a hálózatod broadcast címével: --bcast 192.168.x.255",
+                                                                               " Try your network's broadcast address: --bcast 192.168.x.255")))
         return 1
-    print(f"Talált klímák: {len(found)}")
+    print(C.tr("Talált klímák", "ACs found") + f": {len(found)}")
     for d in found:
         extra = f"  home={d['home']!r} online={d['online']}" if a.cloud else f"  ip={d['ip']}"
         print(f"- {d['name']!r}  mac={d['mac']}{extra}")
@@ -88,10 +90,10 @@ async def main() -> int:
     devices = []
     for n, d in enumerate(found, 1):
         name = d["name"]
-        if re.fullmatch(r"[0-9a-fA-F]{6,12}", name or ""):   # helyben a modul neve gyakran csak a MAC (vége)
-            name = f"Klíma {n}"
+        if re.fullmatch(r"[0-9a-fA-F]{6,12}", name or ""):   # helyben a modul neve gyakran csak a MAC (vége) / locally the name is often just the MAC
+            name = C.tr(f"Klíma {n}", f"AC {n}")
         devices.append({"id": slug(name, used), "name": name, "mac": d["mac"], "ip": d["ip"], "ua_w_per_k": 100})
-    print('\nA settings.json "devices" listájába:')
+    print("\n" + C.tr('A settings.json "devices" listájába:', 'For the "devices" list in settings.json:'))
     print(json.dumps(devices, ensure_ascii=False, indent=2))
     return 0
 

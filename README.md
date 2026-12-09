@@ -1,108 +1,115 @@
-# AC Control – Gree klímák saját webappból
+# AC Control – your own web app for Gree air conditioners
 
-Saját, telefonra telepíthető webapp (PWA) **Gree-platformú split klímák** (Gree, Syen, Azuri és más Gree-modulos
-gépek) vezérlésére, naplózására és a fogyasztás becslésére. Két módon tud kommunikálni a klímákkal:
+**English** · [Magyar](README.hu.md)
 
-- **`local`** – közvetlenül a helyi hálózaton (UDP 7000, a Gree+ app „helyi” protokollja). Felhő nem kell, de a
-  szervernek otthon, a klímákkal egy hálózaton kell futnia.
-- **`cloud`** – a Gree+ felhőn át (nem hivatalos protokoll, a [greeclimate-davo22](https://github.com/davo22/greeclimate)
-  könyvtárral). Bárhol futhat (pl. VPS-en), csak internet kell.
+A self-hosted, installable web app (PWA) to control and log **Gree-platform split air conditioners**
+(Gree, Syen, Azuri and other units with a Gree Wi-Fi module) and to estimate their energy use.
+It can talk to the units in two ways:
 
-> *English summary: a self-hosted PWA to control and log Gree-based split ACs over the LAN or the Gree+ cloud,
-> with a weekday heating schedule, an "I'm away today" switch and an energy estimate. The UI is Hungarian.*
+- **`local`** – directly on your home network (UDP 7000, the "local" protocol of the Gree+ app). No cloud
+  needed, but the server has to run at home, on the same network as the ACs.
+- **`cloud`** – through the Gree+ cloud (unofficial protocol, via the
+  [greeclimate-davo22](https://github.com/davo22/greeclimate) library). Runs anywhere (e.g. on a VPS); only
+  needs internet access.
 
-## Funkciók
+The user interface is available in **English and Hungarian**.
 
-- Minden fő funkció: be/ki, üzemmód, hőfok, ventilátor, turbo/csendes/alvás, health, fény, X-fan, 8 °C-os
-  fagyvédelem, lamellák, hangjelzés.
-- **Heti menetrend** (munkanap / hétvége, a magyar munkaszüneti napok hétvégének számítanak – kapcsolható).
-- **„Ma otthon vagyok / nem vagyok otthon”** kapcsoló az Áttekintésen: „nem vagyok otthon” esetén a mai menetrend
-  kimarad, éjfélkor magától visszaáll.
-- **Fogyasztásbecslés** (a klímák nem küldenek fogyasztási adatot): adatlap + termosztát-állapot + kinti
-  hőmérséklet (Open-Meteo) alapján; villanyóra-leolvasásokkal **kalibrálható** (Statisztika lap).
-- Napi grafikonok, 24 órás / 30 napos összesítő, időjárás a fejlécben, sötét mód.
+## Features
 
-## Telepítés
+- All the main functions: power, mode, temperature, fan, turbo / quiet / sleep, health, light, X-fan, 8 °C
+  frost protection, louvres, beep.
+- **Weekly schedule** (workday / weekend; Hungarian public holidays can count as weekends – switchable).
+- **"I'm home / I'm away today"** switch on the Overview: when away, today's schedule is skipped and the switch
+  resets itself at midnight.
+- **Energy estimate** (the units do not report consumption): based on the datasheet, the thermostat state and
+  the outdoor temperature (Open-Meteo); it can be **calibrated** with electricity meter readings (Statistics tab).
+- Daily charts, rolling 24-hour / 30-day totals, weather in the header, dark mode.
+- **English and Hungarian UI** (System tab → Language; by default the browser language or the `language`
+  key in `settings.json`).
 
-Python 3.11+ kell.
+## Installation
+
+Python 3.11+ is required.
 
 ```powershell
 git clone https://github.com/kemenyoliver/gree-ac-manager.git
 cd gree-ac-manager
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-# csak felhős módhoz (függőségek nélkül – a netifaces C-fordítót igényelne, és nem kell):
+# cloud mode only (without dependencies – netifaces would need a C compiler and is not needed):
 .venv\Scripts\python.exe -m pip install --no-deps greeclimate-davo22==2.7.6
 ```
 
-(Linuxon/macOS-en `.venv/bin/python`.)
+(On Linux / macOS use `.venv/bin/python`.)
 
-### 1. Klímák felderítése
+### 1. Discover your ACs
 
 ```powershell
-# helyi hálózaton (a klímákkal egy hálózaton futtatva):
+# on the local network (run it on the same network as the ACs):
 .venv\Scripts\python.exe tools/discover.py --local --bcast 192.168.1.255
-# vagy a Gree+ fiókból (előbb a .env kitöltése, lásd lent):
+# or from your Gree+ account (fill in .env first, see below):
 .venv\Scripts\python.exe tools/discover.py --cloud
 ```
 
-A kimenet végén egy bemásolható `devices` lista van. A felderítés csak olvas, vezérlő parancsot nem küld.
+The output ends with a `devices` list you can paste into `settings.json`. Discovery only reads; it never
+sends a control command.
 
 ### 2. `settings.json`
 
-Másold a `settings.example.json`-t `settings.json` néven, és töltsd ki:
+Copy `settings.example.json` to `settings.json` and fill it in:
 
-| kulcs | jelentés |
+| key | meaning |
 |---|---|
-| `devices[]` | `id` (kisbetű, belső azonosító), `name` (megjelenített név), `mac`, `ip` (helyi módhoz), `ua_w_per_k` (a helyiség hőveszteség-tényezője a becsléshez: ≈ alapterület m² × belmagasság m × 1,6) |
-| `backend` | `local` vagy `cloud` (a `.env` `GREE_BACKEND` változója felülírja) |
-| `cloud_region` | a Gree+ fiók régiója / országa (pl. `Europe`, `Hungary`) |
-| `broadcast` | a helyi hálózat broadcast címe (helyi módban az IP-váltás utáni újrakereséshez) |
-| `location` | szélesség / hosszúság az időjáráshoz (Open-Meteo) |
-| `timezone` | a menetrend és a napi összesítők időzónája |
-| `price_per_kwh`, `currency` | áramár a költségbecsléshez |
-| `home_name` | a fejlécben megjelenő név (üresen: felhős módban a Gree+ „home” neve) |
-| `estimate` | (haladó) a fogyasztási modell paraméterei, ha más a klíma adatlapja – lásd `config.py` |
+| `language` | `hu`, `en` or `auto` (default UI language; `auto` follows the browser). With `auto` the server logs are in English. Anyone can switch the language on the System tab. |
+| `devices[]` | `id` (lowercase internal id), `name` (display name), `mac`, `ip` (for local mode), `ua_w_per_k` (heat-loss factor of the room for the estimate: ≈ floor area m² × ceiling height m × 1.6) |
+| `backend` | `local` or `cloud` (overridden by `GREE_BACKEND` in `.env`) |
+| `cloud_region` | region / country of the Gree+ account (e.g. `Europe`, `Hungary`) |
+| `broadcast` | broadcast address of the local network (used in local mode to find a unit again after an IP change) |
+| `location` | latitude / longitude for the weather (Open-Meteo) |
+| `timezone` | time zone of the schedule and the daily totals |
+| `price_per_kwh`, `currency` | electricity price for the cost estimate |
+| `home_name` | name shown in the header (empty: in cloud mode the Gree+ "home" name) |
+| `estimate` | (advanced) parameters of the consumption model, if your unit's datasheet differs – see `config.py` |
 
-### 3. `.env` (csak felhős módhoz)
+### 3. `.env` (cloud mode only)
 
-Másold a `.env.example`-t `.env` néven: `GREE_USER`, `GREE_PASS`, `GREE_REGION`. Javasolt egy külön, meghívott
-Gree+ tagfiók (Gree+ app → Otthon → Tagok meghívása), így a telefonos belépésed nem jelentkezik ki.
-A `.env` és a `settings.json` nem kerül a gitbe.
+Copy `.env.example` to `.env`: `GREE_USER`, `GREE_PASS`, `GREE_REGION`. A separate, invited Gree+ member
+account is recommended (Gree+ app → Home → Invite members), so your phone login does not get logged out.
+`.env` and `settings.json` are never committed to git.
 
-### 4. Indítás
+### 4. Start
 
 ```powershell
 .venv\Scripts\python.exe server.py      # http://127.0.0.1:8765
 ```
 
-- Windows: a Feladatütemezőben egy bejelentkezéskor / rendszerindításkor induló feladat, ami a fenti parancsot
-  futtatja (munkakönyvtár: a projekt mappája).
-- Linux: egy egyszerű systemd unit elég (`ExecStart=/opt/gree-ac/.venv/bin/python /opt/gree-ac/server.py`,
+- Windows: a Task Scheduler task that runs the command above at logon / startup (working directory: the
+  project folder).
+- Linux: a simple systemd unit is enough (`ExecStart=/opt/gree-ac/.venv/bin/python /opt/gree-ac/server.py`,
   `WorkingDirectory=/opt/gree-ac`, `Restart=always`).
 
-Kipróbáláshoz: `GREE_READONLY=1` – ilyenkor a menetrend nem fut, és a vezérlés le van tiltva.
+To try it safely: `GREE_READONLY=1` – the schedule does not run and control is disabled.
 
-## Biztonság
+## Security
 
-**A webappban nincs beléptetés.** A szerver ezért csak a `127.0.0.1`-en figyel; távoli eléréshez egy privát
-hálózat kell elé, pl. [Tailscale](https://tailscale.com): `tailscale serve --bg --https=8443 http://127.0.0.1:8765`.
-**Ne tedd ki nyilvános
-internetre** reverse proxyval, hitelesítés nélkül.
+**The web app has no login.** That is why the server only listens on `127.0.0.1`; for remote access put a
+private network in front of it, e.g. [Tailscale](https://tailscale.com):
+`tailscale serve --bg --https=8443 http://127.0.0.1:8765`. **Do not expose it to the public internet**
+through a reverse proxy without authentication.
 
-## Megjegyzések
+## Notes
 
-- A fogyasztás **becslés**. Pontosításhoz a Statisztika lapon villanyóra-leolvasásokat lehet felvinni
-  (egyenként vagy tömegesen), ebből a program skálázó szorzót illeszt.
-- A felhős mód nem hivatalos, a Gree bármikor megváltoztathatja.
-- Az ikonok újragenerálásához (`tools/make_icons.py`) Pillow kell: `pip install pillow`.
+- Consumption is an **estimate**. To make it more accurate, enter electricity meter readings on the
+  Statistics tab (one by one or in bulk); the app fits a scaling factor from them.
+- The cloud mode is unofficial; Gree may change it at any time.
+- Regenerating the icons (`tools/make_icons.py`) needs Pillow: `pip install pillow`.
 
-## Licenc
+## License
 
-**GPL-3.0-or-later** – lásd [LICENSE](LICENSE). A program a GPL-3.0 licencű `greeclimate` és
-`greeclimate-davo22` könyvtárakra épül, ezért ugyanezt a licencet használja. A többi függőség, az ikonok
-eredete (Feather / Lucide) és az időjárásadat ([Open-Meteo](https://open-meteo.com), CC BY 4.0) licence:
+**GPL-3.0-or-later** – see [LICENSE](LICENSE). The project builds on the GPL-3.0 licensed `greeclimate` and
+`greeclimate-davo22` libraries, so it uses the same license. The other dependencies, the origin of the icons
+(Feather / Lucide) and the weather data ([Open-Meteo](https://open-meteo.com), CC BY 4.0) are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-A „Gree” és „Gree+” a Gree Electric Appliances, Inc. védjegye. Ez a projekt **nem hivatalos**, a Gree-hez
-semmilyen módon nem kapcsolódik, és nem is támogatja. Használat saját felelősségre.
+"Gree" and "Gree+" are trademarks of Gree Electric Appliances, Inc. This project is **unofficial**; it is not
+affiliated with, endorsed or supported by Gree. Use at your own risk.

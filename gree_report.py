@@ -191,23 +191,24 @@ def plot_day(series, weather, d0: datetime, path) -> None:
         ok = [(t, r, p) for t, r, p in pts if r["ok"]]
         if not ok:
             continue
-        ax1.plot([t for t, *_ in ok], [r["temsen_c"] for _, r, _ in ok], color=c, lw=2, label=f"{room} bent")
+        ax1.plot([t for t, *_ in ok], [r["temsen_c"] for _, r, _ in ok], color=c, lw=2, label=f"{room} " + C.tr("bent", "indoor"))
         ax1.plot([t for t, *_ in ok], [r["settem"] if r["pow"] else None for _, r, _ in ok], color=c, lw=1.5,
-                 ls=(0, (4, 3)), drawstyle="steps-post", label=f"{room} beállított")
+                 ls=(0, (4, 3)), drawstyle="steps-post", label=f"{room} " + C.tr("beállított", "setpoint"))
         ax2.plot([t for t, *_ in ok], [p for *_, p in ok], color=c, lw=1.5, label=room)
         t_last, r_last, _ = ok[-1]
         ax1.annotate(room, (t_last, r_last["temsen_c"]), xytext=(4, 0), textcoords="offset points",
                      color=INK, fontsize=8, va="center")
     ax1.set_ylabel("°C")
-    ax1.set_title(f"Hőmérsékletek – {d0:%Y-%m-%d}", loc="left", color=INK, fontsize=11)
+    ax1.set_title(C.tr("Hőmérsékletek", "Temperatures") + f" – {d0:%Y-%m-%d}", loc="left", color=INK, fontsize=11)
     ax1.legend(loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=8)
     ax2.set_ylabel("W")
-    ax2.set_title("Becsült elektromos teljesítmény (KALIBRÁLATLAN modell, nem mérés)", loc="left",
+    ax2.set_title(C.tr("Becsült elektromos teljesítmény (KALIBRÁLATLAN modell, nem mérés)",
+                           "Estimated electrical power (UNCALIBRATED model, not a measurement)"), loc="left",
                   color=INK, fontsize=10)
     ax2.legend(loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=8)
     ax2.set_ylim(bottom=0)
     ax3.set_ylabel("W/m²")
-    ax3.set_title("Napsugárzás (globál, vízszintes)", loc="left", color=INK, fontsize=10)
+    ax3.set_title(C.tr("Napsugárzás (globál, vízszintes)", "Solar radiation (global horizontal)"), loc="left", color=INK, fontsize=10)
     ax3.set_ylim(0, max(100, ax3.get_ylim()[1]))
     ax3.set_xlim(d0, d0 + timedelta(days=1))
     ax3.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 2), tz=LOCAL_TZ))
@@ -231,12 +232,12 @@ def main() -> int:
     for day in days:
         rows, series, weather, d0 = summarize_day(db, day)
         if not rows:
-            print(f"{day}: nincs adat")
+            print(f"{day}: " + C.tr("nincs adat", "no data"))
             continue
         all_rows += rows
         png = C.REPORT_DIR / f"nap_{day.isoformat()}.png"
         plot_day(series, weather, d0, png)
-        print(f"{day}: grafikon -> {png}")
+        print(f"{day}: " + C.tr("grafikon", "chart") + f" -> {png}")
     if not all_rows:
         return 1
     cols = list(all_rows[0].keys())
@@ -248,7 +249,7 @@ def main() -> int:
         w = csv.DictWriter(f, fieldnames=cols, delimiter=";")
         w.writeheader()
         w.writerows(all_rows)
-    print(f"\nCSV (Excel-barát, ';') -> {out}")
+    print("\nCSV (" + C.tr("Excel-barát", "Excel-friendly") + f", ';') -> {out}")
     return 0
 
 

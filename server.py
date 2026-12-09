@@ -40,7 +40,7 @@ async def scheduler_loop() -> None:
     global sched_state
     sched_state = S.load_state()
     if C.READONLY:
-        log.info("csak olvasó mód: a menetrend nem fut")
+        log.info(T("csak olvasó mód: a menetrend nem fut", "read-only mode: the schedule is not running"))
         return
     await asyncio.sleep(5)  # az első státusz-lekérdezés fusson le előbb
     while True:
@@ -61,22 +61,22 @@ async def scheduler_loop() -> None:
                     last = room.last or {}
                     entry = {"id": slot.id, "temp": slot.temp, "at": now.isoformat(timespec="seconds")}
                     if not cfg["power_on"] and last.get("Mod") not in (None, 4):
-                        entry["result"] = "kihagyva: a gép nem fűtés módban van"
+                        entry["result"] = "skipped_not_heat"   # a webapp fordítja
                     else:
                         props = dict(cfg["common"]) | {"SetTem": slot.temp}
                         if cfg["power_on"]:
                             props |= {"Pow": 1, "Mod": 4}
                         try:
                             await room.command(collector.db, props, source="menetrend")
-                            entry["result"] = "beállítva"
+                            entry["result"] = "set"
                         except Exception as e:  # noqa: BLE001  -> 20 mp múlva újra próbálja
-                            log.warning("menetrend %s: %r", name, e)
+                            log.warning(T("menetrend %s: %r", "schedule %s: %r"), name, e)
                             continue
                     sched_state[name] = entry
                     await asyncio.to_thread(S.save_state, sched_state)
-                    log.info("menetrend %s: %s", name, entry)
+                    log.info(T("menetrend %s: %s", "schedule %s: %s"), name, entry)
         except Exception:  # noqa: BLE001
-            log.exception("menetrend hiba")
+            log.exception(T("menetrend hiba", "schedule error"))
         await asyncio.sleep(20)
 
 
@@ -92,6 +92,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+T = C.tr
+
+
+@app.middleware("http")
+async def request_lang(request: Request, call_next):
+    """A webapp az X-Lang fejlécben küldi a választott nyelvet (hu/en); az API szövegei ezt követik."""
+    C.set_request_lang(request.headers.get("X-Lang"))
+    return await call_next(request)
 
 
 def ro_db() -> sqlite3.Connection:
@@ -190,7 +198,7 @@ def _presence() -> dict:
     kind, hol = S.day_kind(cfg, today)
     has = cfg["enabled"] and any(cfg["rooms"].get(r, {}).get(kind) for r in C.DEVICES)
     return {"date": today.isoformat(), "away": S.away_today(today), "has_schedule": bool(has),
-            "day_kind": kind, "holiday": hol}
+            "day_kind": kind, "holiday": S.holiday_name(hol)}
 
 
 @app.post("/api/presence")
@@ -198,7 +206,7 @@ async def api_presence(body: dict = Body(...)):
     """{"away": true|false} – csak a mai napra szól, éjfélkor magától visszaáll „otthon”-ra."""
     away = body.get("away")
     if not isinstance(away, bool):
-        raise HTTPException(400, "away: true/false kell")
+        raise HTTPException(400, T("away: true/false kell", "away: expected true/false"))
     await asyncio.to_thread(S.set_away, C.today_local(), away)
     return await asyncio.to_thread(_presence)
 
@@ -208,14 +216,14 @@ async def api_config():
     """A frontendnek: helyiségek sorrendben, megjelenítendő névvel; pénznem; háttér."""
     return {"devices": [{"id": k, "name": v["name"]} for k, v in C.DEVICES.items()],
             "currency": C.CURRENCY, "price_per_kwh": C.PRICE_FT_PER_KWH, "backend": C.BACKEND,
-            "home": C.HOME_NAME or home_name()}
+            "home": C.HOME_NAME or home_name(), "language": C.LANG_SETTING}
 
 
 @app.post("/api/rooms/{room}/set")
 async def api_set(room: str, request: Request, props: dict = Body(...)):
     r = collector.rooms.get(room)
     if r is None:
-        raise HTTPException(404, "ismeretlen helyiség")
+        raise HTTPException(404, T("ismeretlen helyiség", "unknown room"))
     who = request.headers.get("Tailscale-User-Login", "local")
     try:
         state = await r.command(collector.db, props, source=f"webapp:{who}")
@@ -273,7 +281,7 @@ async def api_forecast():
     try:
         f = await cached("forecast", 1800, _forecast_raw)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"Open-Meteo hiba: {e!r}")
+        raise HTTPException(502, T("Open-Meteo hiba: ", "Open-Meteo error: ") + repr(e))
     h = f["hourly"]
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00")
     idx = [i for i, t in enumerate(h["time"]) if t >= now][:36]
@@ -296,7 +304,7 @@ async def api_forecast():
             row = {"ok": 1, "pow": 1, "mode": 4, "temsen_c": target, "settem": target}  # tartás
             wh += R.est_power_w(name, row, h["temperature_2m"][i]) or 0.0
         est[name] = {"kwh_24h": round(wh / 1000, 1), "settem": d.get("SetTem"),
-                     "basis": "menetrend" if cfg["enabled"] else "beállított"}
+                     "basis": "schedule" if cfg["enabled"] else "setpoint"}
     return {
         "hourly": [
             [h["time"][i] + ":00Z", h["temperature_2m"][i], h["shortwave_radiation"][i],
@@ -382,8 +390,8 @@ def _schedule_view() -> dict:
         }
     year = now.year
     hols = sorted((d, n) for d, n in (S.hu_holidays(year) | S.hu_holidays(year + 1)).items() if d >= now.date())[:4]
-    return {"config": cfg, "today_kind": kind, "holiday": hol, "rooms": rooms, "away_today": S.away_today(now.date()),
-            "next_holidays": [[d.isoformat(), n] for d, n in hols]}
+    return {"config": cfg, "today_kind": kind, "holiday": S.holiday_name(hol), "rooms": rooms, "away_today": S.away_today(now.date()),
+            "next_holidays": [[d.isoformat(), S.holiday_name(n)] for d, n in hols]}
 
 
 @app.get("/api/schedule")
@@ -396,7 +404,7 @@ async def api_schedule_put(cfg: dict = Body(...)):
     try:
         await asyncio.to_thread(S.save, cfg)
     except (ValueError, TypeError, KeyError, IndexError) as e:
-        raise HTTPException(400, f"hibás menetrend: {e}")
+        raise HTTPException(400, T("hibás menetrend: ", "invalid schedule: ") + str(e))
     return await asyncio.to_thread(_schedule_view)
 
 
@@ -422,23 +430,24 @@ async def api_meter_add(body: dict = Body(...)):
         ts = datetime.fromisoformat(str(body["ts"]).replace("Z", "+00:00")).astimezone(timezone.utc)
         kwh = float(body["kwh"])
     except (KeyError, ValueError, TypeError):
-        raise HTTPException(400, "hibás időpont vagy óraállás")
+        raise HTTPException(400, T("hibás időpont vagy óraállás", "invalid time or meter reading"))
     if not 0 <= kwh < 10_000_000:
-        raise HTTPException(400, "az óraállás nem tűnik érvényesnek")
+        raise HTTPException(400, T("az óraállás nem tűnik érvényesnek", "the meter reading does not look valid"))
     if ts > datetime.now(timezone.utc) + timedelta(minutes=10):
-        raise HTTPException(400, "jövőbeli időpont")
+        raise HTTPException(400, T("jövőbeli időpont", "time is in the future"))
     ts_s = ts.strftime("%Y-%m-%dT%H:%M:%S")
     db = collector.db
     prev = db.execute("SELECT kwh FROM meter_readings WHERE ts_utc < ? ORDER BY ts_utc DESC LIMIT 1", (ts_s,)).fetchone()
     nxt = db.execute("SELECT kwh FROM meter_readings WHERE ts_utc > ? ORDER BY ts_utc LIMIT 1", (ts_s,)).fetchone()
     if (prev and kwh < prev[0]) or (nxt and kwh > nxt[0]):
-        raise HTTPException(400, "az óraállás nem lehet kisebb egy korábbi (vagy nagyobb egy későbbi) leolvasásnál")
+        raise HTTPException(400, T("az óraállás nem lehet kisebb egy korábbi (vagy nagyobb egy későbbi) leolvasásnál",
+                                  "a reading cannot be lower than an earlier one (or higher than a later one)"))
     try:
         db.execute("INSERT INTO meter_readings (ts_utc, kwh, note, created_utc) VALUES (?,?,?,?)",
                    (ts_s, kwh, (body.get("note") or "")[:200], datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")))
         db.commit()
     except sqlite3.IntegrityError:
-        raise HTTPException(400, "erre az időpontra már van leolvasás")
+        raise HTTPException(400, T("erre az időpontra már van leolvasás", "there is already a reading at this time"))
     return await asyncio.to_thread(_meter_view)
 
 
@@ -461,7 +470,7 @@ def _parse_bulk(text: str) -> tuple[list[tuple[str, float, str]], list[str]]:
         if not m:
             if n == 1 and not any(ch.isdigit() for ch in line[:4]):
                 continue  # fejléc-sor
-            errors.append(f"{n}. sor: nem értelmezhető ({line.strip()[:40]})")
+            errors.append(T(f"{n}. sor: nem értelmezhető", f"line {n}: cannot parse") + f" ({line.strip()[:40]})")
             continue
         y, mo, d, hh, mm, num, note = m.groups()
         num = num.replace(" ", "").replace(" ", "")
@@ -473,10 +482,10 @@ def _parse_bulk(text: str) -> tuple[list[tuple[str, float, str]], list[str]]:
             local = datetime(int(y), int(mo), int(d), int(hh or 12), int(mm or 0), tzinfo=C.LOCAL_TZ)
             kwh = float(num)
         except ValueError:
-            errors.append(f"{n}. sor: hibás dátum vagy szám ({line.strip()[:40]})")
+            errors.append(T(f"{n}. sor: hibás dátum vagy szám", f"line {n}: invalid date or number") + f" ({line.strip()[:40]})")
             continue
         if local.astimezone(timezone.utc) > datetime.now(timezone.utc):
-            errors.append(f"{n}. sor: jövőbeli időpont")
+            errors.append(T(f"{n}. sor: jövőbeli időpont", f"line {n}: time is in the future"))
             continue
         rows.append((local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), kwh, (note or "").strip()[:200]))
     return rows, errors
@@ -486,20 +495,20 @@ def _parse_bulk(text: str) -> tuple[list[tuple[str, float, str]], list[str]]:
 async def api_meter_bulk(body: dict = Body(...)):
     rows, errors = _parse_bulk(str(body.get("text", "")))
     if not rows and not errors:
-        raise HTTPException(400, "nincs beolvasható sor")
+        raise HTTPException(400, T("nincs beolvasható sor", "no readable lines"))
     db = collector.db
     existing = {r[0]: r[1] for r in db.execute("SELECT ts_utc, kwh FROM meter_readings")}
     seen = set()
     for ts, _, _ in rows:
         if ts in existing or ts in seen:
-            errors.append(f"{ts[:16]} UTC: erre az időpontra már van leolvasás")
+            errors.append(f"{ts[:16]} UTC: " + T("erre az időpontra már van leolvasás", "there is already a reading at this time"))
         seen.add(ts)
     merged = sorted(list(existing.items()) + [(ts, kwh) for ts, kwh, _ in rows])
     for (t0, k0), (t1, k1) in zip(merged, merged[1:]):
         if k1 < k0:
-            errors.append(f"csökkenő óraállás: {t0[:10]} {k0:g} kWh → {t1[:10]} {k1:g} kWh")
+            errors.append(T("csökkenő óraállás", "decreasing meter reading") + f": {t0[:10]} {k0:g} kWh → {t1[:10]} {k1:g} kWh")
     if errors:
-        raise HTTPException(400, "Nem mentettem semmit, javítsd ezeket: " + " | ".join(errors[:8]) + (" …" if len(errors) > 8 else ""))
+        raise HTTPException(400, T("Nem mentettem semmit, javítsd ezeket: ", "Nothing was saved, please fix these: ") + " | ".join(errors[:8]) + (" …" if len(errors) > 8 else ""))
     now_s = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     with db:
         db.executemany("INSERT INTO meter_readings (ts_utc, kwh, note, created_utc) VALUES (?,?,?,?)",
@@ -529,21 +538,21 @@ async def api_calibration(body: dict = Body(...)):
             try:
                 v = float(v)
             except (TypeError, ValueError):
-                raise HTTPException(400, "hibás alapfogyasztás")
+                raise HTTPException(400, T("hibás alapfogyasztás", "invalid base consumption"))
             if not 0 <= v <= 100:
-                raise HTTPException(400, "az alapfogyasztás 0–100 kWh/nap között legyen")
+                raise HTTPException(400, T("az alapfogyasztás 0–100 kWh/nap között legyen", "base consumption must be between 0 and 100 kWh/day"))
             cal["base_kwh_day_fixed"] = v
     elif action == "apply":
         view = await asyncio.to_thread(_meter_view)
         f = view["fit"]
         if not f["ok"]:
-            raise HTTPException(400, f"nem alkalmazható: {f['msg']}")
+            raise HTTPException(400, T("nem alkalmazható: ", "cannot be applied: ") + f["msg"])
         cal.update(scale=f["scale"], base_kwh_day=f["base_kwh_day"], applied=True, n=f["n"], r2=f["r2"],
                    updated=C.now_local().isoformat(timespec="minutes"))
     elif action == "reset":
         cal.update(scale=1.0, applied=False, updated=C.now_local().isoformat(timespec="minutes"))
     else:
-        raise HTTPException(400, "ismeretlen művelet")
+        raise HTTPException(400, T("ismeretlen művelet", "unknown action"))
     await asyncio.to_thread(CAL.save, cal)
     _cache.clear()  # minden becslés (napi, havi, előrejelzés) újraszámolódik az új szorzóval
     return await asyncio.to_thread(_meter_view)
@@ -581,8 +590,8 @@ app.mount("/", StaticFiles(directory=STATIC), name="static")
 
 @app.exception_handler(Exception)
 async def on_error(request: Request, exc: Exception):
-    log.exception("API hiba %s", request.url.path)
-    return JSONResponse({"detail": "belső hiba"}, status_code=500)
+    log.exception(T("API hiba %s", "API error %s"), request.url.path)
+    return JSONResponse({"detail": T("belső hiba", "internal error")}, status_code=500)
 
 
 if __name__ == "__main__":

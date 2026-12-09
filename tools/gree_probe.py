@@ -1,11 +1,11 @@
-"""Gree klímák felderítése és státusz-lekérdezése -- CSAK OLVASÁS.
+"""Discover Gree ACs on the LAN and query their status -- READ ONLY.
+Gree klímák felderítése és státusz-lekérdezése -- CSAK OLVASÁS.
 
-Küldött csomagtípusok: "scan" (broadcast), "bind" (kulcscsere), "status" (lekérdezés).
-Vezérlő ("cmd") csomagot a script SOHA nem küld: nincs benne set_property /
-push_state_update hívás.
+Packets sent: "scan" (broadcast), "bind" (key exchange), "status" (query).
+The script NEVER sends a control ("cmd") packet: there is no set_property / push_state_update call.
 
-Használat:
-    .venv\\Scripts\\python.exe tools/gree_probe.py                 # auto broadcast a LAN-ra
+Usage / Használat:
+    .venv\\Scripts\\python.exe tools/gree_probe.py                 # auto broadcast on the LAN
     .venv\\Scripts\\python.exe tools/gree_probe.py --bcast 192.168.0.255
     .venv\\Scripts\\python.exe tools/gree_probe.py --ip 192.168.0.50 --ip 192.168.0.51   # unicast scan
     .venv\\Scripts\\python.exe tools/gree_probe.py --no-experimental
@@ -23,6 +23,9 @@ from datetime import datetime
 from pathlib import Path
 
 import ifaddr
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config as C  # noqa: E402
 from greeclimate.device import Device
 from greeclimate.discovery import Discovery
 from greeclimate.network import Response
@@ -109,7 +112,7 @@ class StatusReader:
 def decode_temsen(raw):
     if not isinstance(raw, int):
         return None
-    return {"nyers": raw, "ha_+40_offset": raw - 40, "offset_nelkul": raw}
+    return {"raw": raw, "if_+40_offset": raw - 40, "without_offset": raw}
 
 
 async def probe_device(info, experimental: bool) -> dict:
@@ -125,7 +128,7 @@ async def probe_device(info, experimental: bool) -> dict:
         dev.close()
         return rep
     cipher = type(dev.device_cipher).__name__
-    rep["cipher"] = {"CipherV1": "V1 (AES-128-ECB, regi)", "CipherV2": "V2 (AES-128-GCM, ujabb)"}.get(
+    rep["cipher"] = {"CipherV1": "V1 (AES-128-ECB, old)", "CipherV2": "V2 (AES-128-GCM, newer)"}.get(
         cipher, cipher
     )
     # a bind után a lib magától kér egy alap-státuszt; megvárjuk, hogy ne keveredjen
@@ -146,12 +149,12 @@ async def probe_device(info, experimental: bool) -> dict:
         for group, cols in EXPERIMENTAL_COLS.items():
             res = await reader.read(cols)
             exp[group] = {
-                "valasz": res,
-                "nem_visszakuldott": None if res is None else [c for c in cols if c not in res],
-                "nem_nulla": None if res is None else {k: v for k, v in res.items() if v not in (0, "", None)},
+                "response": res,
+                "not_returned": None if res is None else [c for c in cols if c not in res],
+                "non_zero": None if res is None else {k: v for k, v in res.items() if v not in (0, "", None)},
             }
             await asyncio.sleep(0.3)
-        rep["KISERLETI"] = exp
+        rep["EXPERIMENTAL"] = exp
     dev.close()
     return rep
 
@@ -162,24 +165,24 @@ def print_report(rep: dict) -> None:
     print(f"  MAC: {rep['mac']}   brand/model: {rep.get('brand')}/{rep.get('model')}   mid: {rep.get('mid')}")
     print(f"  scan ver: {rep.get('scan_ver')}")
     if "bind_error" in rep:
-        print(f"  BIND HIBA: {rep['bind_error']}")
+        print(C.tr("  BIND HIBA: ", "  BIND ERROR: ") + str(rep["bind_error"]))
         return
-    print(f"  titkositas: {rep['cipher']}")
+    print(C.tr("  titkosítás: ", "  encryption: ") + str(rep["cipher"]))
     print(f"  hid (firmware): {rep.get('hid')}")
     print(f"  TemSen: {rep.get('TemSen')}")
     for key in ("lib_cols", "doc_cols"):
-        print(f"  [{key}] nyers: {json.dumps(rep.get(key), ensure_ascii=False)}")
-    for group, r in (rep.get("KISERLETI") or {}).items():
-        print(f"  [KISERLETI: {group}]")
-        print(f"     nyers valasz : {json.dumps(r['valasz'], ensure_ascii=False)}")
-        print(f"     nem jott     : {r['nem_visszakuldott']}")
-        print(f"     NEM NULLA    : {r['nem_nulla']}")
+        print(f"  [{key}] " + C.tr("nyers", "raw") + f": {json.dumps(rep.get(key), ensure_ascii=False)}")
+    for group, r in (rep.get("EXPERIMENTAL") or {}).items():
+        print(f"  [{C.tr('KÍSÉRLETI', 'EXPERIMENTAL')}: {group}]")
+        print(f"     {C.tr('nyers válasz', 'raw response'):13s}: {json.dumps(r['response'], ensure_ascii=False)}")
+        print(f"     {C.tr('nem jött', 'not returned'):13s}: {r['not_returned']}")
+        print(f"     {C.tr('NEM NULLA', 'NON-ZERO'):13s}: {r['non_zero']}")
 
 
 async def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bcast", action="append", help="broadcast cím (többször is)")
-    ap.add_argument("--ip", action="append", help="unicast scan célcím (ha a broadcast nem megy)")
+    ap.add_argument("--bcast", action="append", help=C.tr("broadcast cím (többször is)", "broadcast address (repeatable)"))
+    ap.add_argument("--ip", action="append", help=C.tr("unicast scan célcím (ha a broadcast nem megy)", "unicast scan target (if broadcast does not work)"))
     ap.add_argument("--wait", type=int, default=6)
     ap.add_argument("--no-experimental", action="store_true")
     a = ap.parse_args()
@@ -194,14 +197,15 @@ async def main() -> int:
     ]
     if not targets:
         targets = lan_broadcasts()
-    print(f"Scan célcímek: {[str(t) for t in targets]}  (várakozás {a.wait} s)")
+    print(C.tr("Scan célcímek", "Scan targets") + f": {[str(t) for t in targets]}  (" + C.tr("várakozás", "waiting") + f" {a.wait} s)")
 
     disc = Discovery()
     infos = await disc.scan(wait_for=a.wait, target_addresses=targets)
     disc.close()
-    print(f"Talált eszközök: {len(infos)}")
+    print(C.tr("Talált eszközök", "Devices found") + f": {len(infos)}")
     if not infos:
-        print("Nincs válasz. Lehetséges ok: Windows tűzfal (lásd README), más alhálózat, AP-izoláció.")
+        print(C.tr("Nincs válasz. Lehetséges ok: Windows tűzfal, más alhálózat, AP-izoláció.",
+                   "No response. Possible causes: Windows firewall, a different subnet, AP isolation."))
         return 2
 
     reports = []
@@ -213,8 +217,8 @@ async def main() -> int:
     out = OUT_DIR / f"probe_{ts}.json"
     out.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
     print("=" * 72)
-    print(f"JSON riport : {out}")
-    print(f"Nyers csomagnapló: {raw_log}")
+    print(C.tr("JSON riport", "JSON report") + f": {out}")
+    print(C.tr("Nyers csomagnapló", "Raw packet log") + f": {raw_log}")
     return 0
 
 
