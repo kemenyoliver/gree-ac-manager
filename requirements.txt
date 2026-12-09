@@ -1,0 +1,9 @@
+greeclimate==4.3.5
+fastapi==0.165.2
+uvicorn==0.55.0
+matplotlib==3.11.2
+aiohttp==3.14.5
+aiomqtt==2.5.1
+tzdata==2026.6
+# Külön telepítendő, függőségek nélkül (a netifaces nem kell a felhős részhez, és C-fordítót igényelne):
+#   python -m pip install --no-deps greeclimate-davo22==2.7.6

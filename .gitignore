@@ -1,0 +1,19 @@
+# titkok és saját beállítások
+.env
+settings.json
+deploy/
+
+# futás közbeni adatok
+data/
+logs/
+reports/
+out/
+dist/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# tesztelés
+web/_frame.html

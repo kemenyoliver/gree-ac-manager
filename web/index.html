@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AC Control</title>
+<meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="AC Control">
+<link rel="stylesheet" href="style.css?v=32">
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-in">
+    <a class="title-blk brand" href="#home" aria-label="AC Control – Áttekintés">
+      <img class="brand-logo" src="favicon.svg?v=2" alt="" width="40" height="40">
+      <span class="brand-txt"><b>AC Control</b><span class="eyebrow" id="home-label">&nbsp;</span></span>
+    </a>
+    <div class="hdr-date num" id="today-label"></div>
+    <div class="wx-now" id="wx-now" hidden></div>
+    <div class="wx-strip" id="wx-strip" hidden aria-label="Kinti időjárás"></div>
+    <nav class="tabs-top" aria-label="Nézetek"></nav>
+  </div>
+</header>
+
+<main>
+  <!-- ÁTTEKINTÉS -->
+  <section class="view" data-view="home">
+    <div class="presence" id="presence" hidden></div>
+    <div class="rooms" id="rooms"></div>
+    <article class="card energy" id="energy"></article>
+  </section>
+
+  <!-- MENETREND -->
+  <section class="view" data-view="schedule" hidden>
+    <article class="card" id="sched-head"></article>
+    <div class="rooms" id="sched-rooms"></div>
+    <div class="savebar" id="savebar" hidden>
+      <span>Nem mentett módosítások</span>
+      <div><button class="btn ghost" id="sched-discard">Elvetés</button><button class="btn primary" id="sched-save">Mentés</button></div>
+    </div>
+  </section>
+
+  <!-- STATISZTIKA -->
+  <section class="view" data-view="stats" hidden>
+    <article class="card">
+      <div class="card-head"><h2>Napi fogyasztás</h2><span class="chip-est">becslés</span></div>
+      <div class="legend" id="legend-bars"></div>
+      <div class="chart" id="chart-bars"></div>
+    </article>
+    <article class="card" id="calib"></article>
+    <article class="card">
+      <div class="card-head">
+        <h2>Napi menet</h2>
+        <div class="day-nav">
+          <button class="icon-btn" id="day-prev" aria-label="Előző nap">‹</button>
+          <span id="day-label"></span>
+          <button class="icon-btn" id="day-next" aria-label="Következő nap">›</button>
+        </div>
+      </div>
+      <div class="legend" id="legend-temp"></div>
+      <div class="chart" id="chart-temp"></div>
+      <h3>Becsült teljesítmény</h3>
+      <div class="chart short" id="chart-power"></div>
+      <h3>Napsugárzás</h3>
+      <div class="chart tiny" id="chart-sun"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>Előrejelzés · 36 óra</h2></div>
+      <div class="kpis" id="forecast-est"></div>
+      <div class="chart short" id="chart-fc"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>Fogyasztás vs. kinti hőmérséklet</h2><span class="chip-est">becslés</span></div>
+      <p class="muted small">Napi kWh a napi átlagos kinti hőmérséklet függvényében (legalább 50%-ban lefedett napok).</p>
+      <div class="legend" id="legend-scatter"></div>
+      <div class="chart" id="chart-scatter"></div>
+      <div class="table-wrap"><table id="daily-table"></table></div>
+    </article>
+  </section>
+
+  <!-- RENDSZER -->
+  <section class="view" data-view="system" hidden>
+    <article class="card"><div class="card-head"><h2>Parancsnapló</h2></div><ul class="events" id="events"></ul></article>
+    <article class="card"><div class="card-head"><h2>Eszközök</h2></div><div id="devices"></div></article>
+    <article class="card"><div class="card-head"><h2>Becslési modell</h2></div><p class="muted small" id="model-note"></p><p class="muted small">Időjárásadatok: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Nem hivatalos program, a Gree-hez nem kapcsolódik.</p></article>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="Nézetek"></nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js?v=32"></script>
+</body>
+</html>
